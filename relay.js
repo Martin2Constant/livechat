@@ -93,7 +93,7 @@ function parseMessage(message, { channelId }) {
     }
     if (/\bhttps?:\/\/[^\s/?#<>]*@/i.test(content)) return command ? { command: true, payload: null } : null;
     let text = content.slice(command?.[0].length ?? 0);
-    let media = command || !content ? firstMedia(message.attachments, !command) : null;
+    let media = firstMedia(message.attachments, !command);
     if (!media) {
         const link = extractLink(text);
         if (link) {

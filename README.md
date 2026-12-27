@@ -4,14 +4,16 @@ Ce bot Discord envoie les liens, textes et pièces jointes à [Livechat Overlay]
 
 ## Utilisation
 
-Dans **#livechat**, envoie directement une image ou une vidéo sans texte, ou colle un lien HTTP ou HTTPS. Pour ajouter une légende à un fichier, commence le message par `!livechat`. Pour un lien, le bot conserve automatiquement le reste du message comme légende. Il accepte aussi les liens entre chevrons ou au format Markdown.
+Dans **#livechat**, envoie directement une image, un GIF, une vidéo ou un lien HTTP(S), avec ou sans légende. La commande `!livechat` est nécessaire uniquement pour le texte seul.
+
+Le bot affiche la première image ou vidéo admissible et conserve tout le texte en légende, y compris les liens. Sans fichier compatible, il utilise le premier lien valide et garde le reste du texte en légende. Il accepte aussi les liens entre chevrons ou au format Markdown.
 
 | Message Discord | Affichage |
 | --- | --- |
 | `https://youtu.be/M7lc1UVf-VE?t=30` | Vidéo à partir de 30 secondes |
 | `Regarde https://example.org/clip.mp4` | Vidéo avec la légende « Regarde » |
 | `!livechat Bonjour les amis` | Texte seul |
-| `!livechat Le replay` avec un PDF puis une vidéo | Première image ou vidéo admissible avec la légende « Le replay » |
+| `Le replay` avec un PDF puis une vidéo | Vidéo avec la légende « Le replay » |
 | Image, GIF ou vidéo sans texte | Premier média admissible, sans commande |
 | `Bonjour les amis` ou PDF seul | Aucune diffusion |
 
@@ -52,4 +54,4 @@ Exemples de trames envoyées au client, dans l’ordre de réception possible.
 
 `bot_status` est envoyé à la connexion et lors des changements d’état de Discord. `messageId` est une chaîne décimale. `contentType` est facultatif. Les clients doivent ignorer les types inconnus. Le relais utilise les trames WebSocket Ping/Pong et déconnecte les clients inactifs ou engorgés.
 
-Lance `npm test` pour tester le bot sans identifiants avec Discord simulé et de vrais clients WebSocket locaux. Lance `npm audit --omit=dev` pour vérifier les dépendances. Après déploiement, vérifie un lien seul, une commande texte, la suppression du message et l’absence de relais automatique depuis un autre salon.
+Lance `npm test` pour tester le bot sans identifiants avec Discord simulé et de vrais clients WebSocket locaux. Lance `npm audit --omit=dev` pour vérifier les dépendances. Après déploiement, vérifie un lien seul, une image avec légende, une commande texte, la suppression du message et l’absence de relais automatique depuis un autre salon.

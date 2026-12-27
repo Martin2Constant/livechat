@@ -60,39 +60,46 @@ test('extracts one link without breaking a caption, timestamps or signed URLs', 
     ]) assert.equal(parse('Regarde ' + url).payload.url, url);
 });
 
-test('relays standalone media silently in the selected channel and skips spoilers', () => {
+test('relays media silently in the selected channel and skips spoilers', () => {
     const image = { name: 'photo.PNG', url: 'https://example.com/photo.PNG' };
     const attachments = new Map([['1', image]]);
     const general = { channel: { name: 'general' }, attachments };
     assert.equal(parse('', general), null);
+    assert.equal(parse('Photo', general), null);
     assert.equal(parse('', { attachments }, { channelId: '3' }), null);
     const result = parse('', general, { channelId: '2' });
     assert.equal(result.command, false);
     assert.equal(result.payload.url, image.url);
     assert.equal(result.payload.text, '');
     assert.equal(parse('  ', { attachments }).payload.url, image.url);
+    assert.equal(parse('Photo', general, { channelId: '2' }).payload.text, 'Photo');
+    assert.equal(parse('Photo ||secret||', { attachments }), null);
     assert.equal(parse(null, { attachments }), null);
     attachments.set('1', { ...image, spoiler: true });
     assert.equal(parse('', { attachments }), null);
+    assert.equal(parse('Photo', { attachments }), null);
     assert.equal(parse('!livechat', { attachments }).payload.url, image.url);
     attachments.set('1', { ...image, name: 'SPOILER_photo.PNG' });
     assert.equal(parse('', { attachments }), null);
 });
 
-test('selects the first compatible attachment and requires a command for its caption', () => {
+test('keeps the first compatible attachment and its full caption with or without a command', () => {
     const attachments = new Map([
         ['1', { url: 'https://example.com/a.pdf', contentType: 'application/pdf' }],
         ['2', { url: 'https://example.com/stream?hm=ab%2Fcd', contentType: 'video/mp4; codecs=avc1' }],
     ]);
-    assert.equal(parse('Regarde', { attachments }), null);
-    assert.equal(parse(media, { attachments }).payload.url, media);
     const { payload } = parse('!livechat Regarde', { attachments });
     assert.equal(payload.url, attachments.get('2').url);
     assert.equal(payload.contentType, 'video/mp4');
     assert.equal(payload.text, 'Regarde');
+    assert.deepEqual(parse('Regarde', { attachments }), { command: false, payload });
+    const caption = 'Source ' + media;
+    assert.deepEqual(parse(caption, { attachments }).payload, { ...payload, text: caption });
     assert.deepEqual(parse('', { attachments }).payload, { ...payload, text: '' });
     attachments.delete('2');
     assert.equal(parse('', { attachments }), null);
+    assert.equal(parse('Regarde', { attachments }), null);
+    assert.equal(parse(media, { attachments }).payload.url, media);
     assert.equal(parse('!livechat', { attachments }).payload, null);
     assert.equal(parse('!livechat ' + media, { attachments }).payload.url, media);
     attachments.set('3', { name: 'photo.PNG', url: 'https://example.com/photo.PNG' });
