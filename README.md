@@ -4,7 +4,7 @@ Ce bot Discord envoie les liens, textes et pièces jointes à [Livechat Overlay]
 
 ## Utilisation
 
-Dans **#livechat**, colle directement un lien HTTP ou HTTPS. Le bot relaie le premier lien valide et conserve le reste du message comme légende. Il accepte aussi les liens entre chevrons ou au format Markdown.
+Dans **#livechat**, envoie directement une image ou une vidéo sans texte, ou colle un lien HTTP ou HTTPS. Pour ajouter une légende à un fichier, commence le message par `!livechat`. Pour un lien, le bot conserve automatiquement le reste du message comme légende. Il accepte aussi les liens entre chevrons ou au format Markdown.
 
 | Message Discord | Affichage |
 | --- | --- |
@@ -12,9 +12,10 @@ Dans **#livechat**, colle directement un lien HTTP ou HTTPS. Le bot relaie le pr
 | `Regarde https://example.org/clip.mp4` | Vidéo avec la légende « Regarde » |
 | `!livechat Bonjour les amis` | Texte seul |
 | `!livechat Le replay` avec un PDF puis une vidéo | Première image ou vidéo admissible avec la légende « Le replay » |
-| `Bonjour les amis` ou fichier seul | Aucune diffusion |
+| Image, GIF ou vidéo sans texte | Premier média admissible, sans commande |
+| `Bonjour les amis` ou PDF seul | Aucune diffusion |
 
-Un lien automatique ne déclenche aucune réponse dans Discord. Les messages contenant une balise de spoiler (`||`) sont exclus du relais automatique. Avec `!livechat`, le bot indique si un envoi a été mis en file ou si aucun overlay n’est connecté. La lecture dépend du format et de l’hébergeur. Un lien vers une page web ordinaire peut échouer.
+Le relais automatique reste silencieux dans Discord. Il ignore les fichiers marqués comme spoilers et les messages contenant une balise de spoiler (`||`). Avec `!livechat`, le bot indique si un envoi a été mis en file ou si aucun overlay n’est connecté. La lecture dépend du format et de l’hébergeur. Un lien vers une page web ordinaire peut échouer.
 
 Supprimer le dernier message transmis demande aux overlays compatibles de le masquer. Un nouveau message remplace le précédent. Le bot ne rejoue ni historique ni modifications.
 
@@ -22,7 +23,7 @@ Supprimer le dernier message transmis demande aux overlays compatibles de le mas
 
 **Par défaut, toute personne connaissant l’adresse WebSocket peut recevoir le flux.** Tous les overlays connectés partagent le même flux, y compris les légendes, pseudos, avatars et liens des fichiers. Pour un groupe privé, configure les deux variables suivantes avant de partager du contenu.
 
-- `LIVECHAT_CHANNEL_ID` limite les commandes et les liens automatiques à un seul salon, même renommé. Copie son identifiant numérique en mode développeur Discord. Sans cet identifiant, les liens automatiques sont actifs dans les salons nommés exactement `livechat` sur tous les serveurs accessibles, hors fils. Les commandes explicites restent disponibles dans les autres salons.
+- `LIVECHAT_CHANNEL_ID` limite les commandes et les envois automatiques à un seul salon, même renommé. Copie son identifiant numérique en mode développeur Discord. Sans cet identifiant, le relais automatique est actif dans les salons nommés exactement `livechat` sur tous les serveurs accessibles, hors fils. Les commandes explicites restent disponibles dans les autres salons.
 - `LIVECHAT_TOKEN` restreint les connexions WebSocket. Définis le même secret sur le serveur et dans l’environnement de chaque overlay compatible, puis redémarre-les. Choisis un secret aléatoire distinct de `DISCORD_TOKEN` (1 à 256 caractères ASCII visibles sans espace). Exemple de génération locale avec `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`.
 
 Les messages privés, les messages système, les bots et les webhooks sont ignorés. Le bot filtre les URL avec identifiants, les adresses locales littérales et les domaines `.local` et `.localhost`. Il ne télécharge aucun média et ne vérifie ni DNS ni redirections.

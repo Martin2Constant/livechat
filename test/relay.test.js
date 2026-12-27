@@ -60,7 +60,26 @@ test('extracts one link without breaking a caption, timestamps or signed URLs', 
     ]) assert.equal(parse('Regarde ' + url).payload.url, url);
 });
 
-test('selects the first compatible attachment only on command, keeping Discord metadata', () => {
+test('relays standalone media silently in the selected channel and skips spoilers', () => {
+    const image = { name: 'photo.PNG', url: 'https://example.com/photo.PNG' };
+    const attachments = new Map([['1', image]]);
+    const general = { channel: { name: 'general' }, attachments };
+    assert.equal(parse('', general), null);
+    assert.equal(parse('', { attachments }, { channelId: '3' }), null);
+    const result = parse('', general, { channelId: '2' });
+    assert.equal(result.command, false);
+    assert.equal(result.payload.url, image.url);
+    assert.equal(result.payload.text, '');
+    assert.equal(parse('  ', { attachments }).payload.url, image.url);
+    assert.equal(parse(null, { attachments }), null);
+    attachments.set('1', { ...image, spoiler: true });
+    assert.equal(parse('', { attachments }), null);
+    assert.equal(parse('!livechat', { attachments }).payload.url, image.url);
+    attachments.set('1', { ...image, name: 'SPOILER_photo.PNG' });
+    assert.equal(parse('', { attachments }), null);
+});
+
+test('selects the first compatible attachment and requires a command for its caption', () => {
     const attachments = new Map([
         ['1', { url: 'https://example.com/a.pdf', contentType: 'application/pdf' }],
         ['2', { url: 'https://example.com/stream?hm=ab%2Fcd', contentType: 'video/mp4; codecs=avc1' }],
@@ -71,7 +90,9 @@ test('selects the first compatible attachment only on command, keeping Discord m
     assert.equal(payload.url, attachments.get('2').url);
     assert.equal(payload.contentType, 'video/mp4');
     assert.equal(payload.text, 'Regarde');
+    assert.deepEqual(parse('', { attachments }).payload, { ...payload, text: '' });
     attachments.delete('2');
+    assert.equal(parse('', { attachments }), null);
     assert.equal(parse('!livechat', { attachments }).payload, null);
     assert.equal(parse('!livechat ' + media, { attachments }).payload.url, media);
     attachments.set('3', { name: 'photo.PNG', url: 'https://example.com/photo.PNG' });

@@ -66,8 +66,9 @@ function extractLink(text) {
     return null;
 }
 
-function firstMedia(attachments) {
+function firstMedia(attachments, automatic) {
     for (const file of attachments.values()) {
+        if (automatic && (file.spoiler || file.name?.startsWith('SPOILER_'))) continue;
         const type = file.contentType?.split(';')[0].trim().toLowerCase();
         const url = safeUrl(file.url);
         if (!url) continue;
@@ -82,6 +83,7 @@ function firstMedia(attachments) {
 
 function parseMessage(message, { channelId }) {
     if (!message.guildId || !message.author || message.author.bot || message.webhookId || message.system) return null;
+    if (message.content == null) return null;
     const content = message.content.trim();
     const command = /^!livechat(?:\s+|$)/.exec(content);
     if (channelId && message.channelId !== channelId) return null;
@@ -91,7 +93,7 @@ function parseMessage(message, { channelId }) {
     }
     if (/\bhttps?:\/\/[^\s/?#<>]*@/i.test(content)) return command ? { command: true, payload: null } : null;
     let text = content.slice(command?.[0].length ?? 0);
-    let media = command && firstMedia(message.attachments);
+    let media = command || !content ? firstMedia(message.attachments, !command) : null;
     if (!media) {
         const link = extractLink(text);
         if (link) {
