@@ -1,108 +1,112 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { toPayload, readConfig, createMessageHandler } = require('../relay');
+const { parseMessage, readConfig } = require('../relay');
 
-function message(overrides = {}) {
-    return {
-        guildId: '1', channelId: '2', channel: { name: 'livechat' },
-        author: { bot: false, username: 'Alice', displayAvatarURL: () => 'https://example.com/avatar.png' },
-        content: '!livechat Bonjour !', attachments: new Map(), ...overrides,
-    };
+const author = { displayName: 'Alice', displayAvatarURL: () => 'https://example.com/avatar.png' };
+const media = 'https://example.com/a.mp4';
+
+function parse(content, overrides = {}, config = {}) {
+    return parseMessage({
+        id: '1234567890123456789', guildId: '1', channelId: '2', channel: { name: 'livechat' },
+        content, author, attachments: new Map(), ...overrides,
+    }, config);
 }
 
-test('forwards commanded text using the overlay wire format', () => {
-    assert.deepEqual(toPayload(message(), {}), {
-        type: 'play_media', url: null, text: 'Bonjour !', author: 'Alice', avatar: 'https://example.com/avatar.png',
+test('requires a separate command for plain text and preserves its first word', () => {
+    assert.deepEqual(parse('!livechat   Info: salut'), {
+        command: true,
+        payload: {
+            type: 'play_media', messageId: '1234567890123456789', url: null, text: 'Info: salut',
+            author: 'Alice', avatar: 'https://example.com/avatar.png',
+        },
     });
-});
-
-test('ignores other channels, bots, webhooks and direct messages', () => {
-    for (const overrides of [
-        { channel: { name: 'general' }, content: '!livechat https://example.com/v.mp4' },
-        { author: { bot: true } }, { webhookId: '123' }, { guildId: null }, { author: null },
-    ]) assert.equal(toPayload(message(overrides), {}), null);
-});
-
-test('an explicit channel ID overrides the name filter', () => {
-    assert.ok(toPayload(message({ channel: { name: 'renamed' } }), { channelId: '2' }));
-    assert.equal(toPayload(message(), { channelId: '3' }), null);
-});
-
-test('extracts links from sentences, newlines, angle brackets and Markdown', () => {
-    for (const content of [
-        'https://example.com/a.mp4', 'Regarde\nhttps://example.com/a.mp4',
-        'Regarde <https://example.com/a.mp4>', '[Vidéo](https://example.com/a.mp4)',
-        'Regarde (https://example.com/a.mp4).', '!livechat\t https://example.com/a.mp4',
-    ]) assert.equal(toPayload(message({ content }), {}).url, 'https://example.com/a.mp4', content);
-    assert.equal(toPayload(message({ content: 'Bonjour https://example.com/a.mp4 merci' }), {}).text, 'Bonjour  merci');
-    assert.equal(toPayload(message({ content: 'https://example.com/a_(b)' }), {}).url, 'https://example.com/a_(b)');
-});
-
-test('plain text requires the exact command prefix and nonempty content', () => {
-    assert.equal(toPayload(message({ content: '!livechat Bonjour' }), {}).text, 'Bonjour');
-    assert.equal(toPayload(message({ content: '!livechat\nBonjour' }), {}).text, 'Bonjour');
-    for (const content of ['Bonjour', '!livechatting', 'Bonjour !livechat', '!livechat', '!livechat   ']) {
-        assert.equal(toPayload(message({ content }), {}), null, content);
+    assert.equal(parse('!livechat\nBonjour les amis').payload.text, 'Bonjour les amis');
+    assert.equal(parse('!livechat \t').payload, null);
+    for (const text of ['Bonjour', '!livechatting salut', 'Bonjour !livechat', '']) {
+        assert.equal(parse(text), null);
     }
 });
 
-test('selects a media attachment after an unsupported file and retains the caption', () => {
+test('automatic links stay in #livechat, explicit commands still work elsewhere', () => {
+    const general = { channel: { name: 'general' } };
+    assert.equal(parse(media).command, false);
+    assert.equal(parse(media, general), null);
+    assert.equal(parse('||' + media + '||'), null);
+    assert.equal(parse(media + ' ||secret||', general, { channelId: '2' }), null);
+    assert.equal(parse(media, { channel: { name: 'livechat', isThread: () => true } }), null);
+    assert.equal(parse('!livechat salut', general).payload.text, 'salut');
+    assert.equal(parse(media, general, { channelId: '2' }).payload.url, media);
+    for (const text of [media, '!livechat salut']) {
+        assert.equal(parse(text, {}, { channelId: '3' }), null);
+        for (const overrides of [
+            { author: { bot: true } }, { webhookId: '123' }, { guildId: null }, { author: null }, { system: true },
+        ]) assert.equal(parse(text, overrides), null);
+    }
+});
+
+test('extracts one link without breaking a caption, timestamps or signed URLs', () => {
+    for (const [content, caption] of [
+        [media, ''], ['**' + media + '**', ''], ['Regarde\n' + media, 'Regarde'], ['Regarde <' + media + '> ici', 'Regarde ici'],
+        ['[Vidéo](' + media + ')', 'Vidéo'], ['Regarde (' + media + ').', 'Regarde'],
+        ['!livechat\t ' + media + ' salut', 'salut'], [media + ' https://x.com', 'https://x.com'],
+    ]) {
+        const { payload } = parse(content);
+        assert.equal(payload.url, media, content);
+        assert.equal(payload.text, caption, content);
+    }
+    for (const url of [
+        'https://example.com/a_(b)', 'https://youtu.be/M7lc1UVf-VE?t=1m30s',
+        'https://x.com/name/status/123?s=20', 'https://cdn.discordapp.com/attachments/1/2/a.mp4?ex=ab&hm=ab%2Fcd',
+    ]) assert.equal(parse('Regarde ' + url).payload.url, url);
+});
+
+test('selects the first compatible attachment only on command, keeping Discord metadata', () => {
     const attachments = new Map([
         ['1', { url: 'https://example.com/a.pdf', contentType: 'application/pdf' }],
-        ['2', { url: 'https://example.com/a.mp4', contentType: 'video/mp4' }],
+        ['2', { url: 'https://example.com/stream?hm=ab%2Fcd', contentType: 'video/mp4; codecs=avc1' }],
     ]);
-    const result = toPayload(message({ attachments, content: 'Regarde ceci' }), {});
-    assert.equal(result.url, 'https://example.com/a.mp4');
-    assert.equal(result.text, 'Regarde ceci');
-    assert.equal(toPayload(message({ attachments, content: '' }), {}).url, result.url);
+    assert.equal(parse('Regarde', { attachments }), null);
+    assert.equal(parse(media, { attachments }).payload.url, media);
+    const { payload } = parse('!livechat Regarde', { attachments });
+    assert.equal(payload.url, attachments.get('2').url);
+    assert.equal(payload.contentType, 'video/mp4');
+    assert.equal(payload.text, 'Regarde');
+    attachments.delete('2');
+    assert.equal(parse('!livechat', { attachments }).payload, null);
+    assert.equal(parse('!livechat ' + media, { attachments }).payload.url, media);
+    attachments.set('3', { name: 'photo.PNG', url: 'https://example.com/photo.PNG' });
+    assert.equal(parse('!livechat', { attachments }).payload.url, attachments.get('3').url);
 });
 
-test('supports attachment filename fallback and falls back to links after unsupported files', () => {
-    const attachments = new Map([['1', { url: 'https://example.com/image', name: 'photo.PNG' }]]);
-    assert.equal(toPayload(message({ attachments }), {}).url, 'https://example.com/image');
-    attachments.set('1', { url: 'https://example.com/a.pdf', contentType: 'application/pdf' });
-    assert.equal(toPayload(message({ attachments, content: 'https://example.com/a.gif' }), {}).url, 'https://example.com/a.gif');
+test('uses server display name and avatar, resolves people without exposing private channel names', () => {
+    const id = '123456789012345678';
+    const channel = { guild: { members: { cache: new Map([[id, { displayName: 'Bob' }]]) } } };
+    const member = { displayName: 'Al', displayAvatarURL: () => 'https://example.org/al.png' };
+    const { payload } = parse('!livechat <@' + id + '> <#' + id + '> <@&' + id + '> <:wow:' + id + '>', { channel, member });
+    assert.equal(payload.author, 'Al');
+    assert.equal(payload.avatar, member.displayAvatarURL());
+    assert.equal(payload.text, '@Bob #salon @rôle :wow:');
 });
 
-test('does not pass unsafe URLs as media, preserving text messages', () => {
-    for (const content of ['javascript:alert(1)', 'file:///private', 'https://user:pass@example.com/a']) {
-        assert.equal(toPayload(message({ content }), {}), null);
-        const result = toPayload(message({ content: `!livechat ${content}` }), {});
-        assert.equal(result.url, null);
-        assert.equal(result.text, content);
-    }
+test('ignores non-web, credentialed and local links, including alternate IP spellings', () => {
+    for (const text of [
+        'javascript:alert(1)', 'file:///private', 'https://user:pass@example.com/a', 'http://127.1',
+        'http://host.localhost.', 'http://localhost', 'http://[::1]', 'http://[::ffff:7f00:1]', 'http://intranet',
+        'http://10.1.2.3', 'http://169.254.1.1', 'http://192.168.0.1', 'http://[fc00::1]',
+    ]) assert.equal(parse(text), null, text);
+    assert.equal(parse('!livechat https://user:pass@example.com/a').payload, null);
 });
 
-test('ordinary text and unsupported attachments never reach broadcast', async () => {
-    const handler = createMessageHandler({ config: {}, broadcast: () => assert.fail('must not broadcast') });
-    await handler(message({ content: 'Conversation ordinaire' }));
-    await handler(message({
-        content: 'Un document',
-        attachments: new Map([['1', { url: 'https://example.com/a.pdf', contentType: 'application/pdf' }]]),
-    }));
-});
-
-test('ignores empty messages and uses server display names', () => {
-    assert.equal(toPayload(message({ content: '' }), {}), null);
-    assert.equal(toPayload(message({ content: '!livechat' }), {}), null);
-    assert.equal(toPayload(message({ member: { displayName: 'Alice du serveur' } }), {}).author, 'Alice du serveur');
-});
-
-test('validates configuration before attempting to start', () => {
+test('validates configuration before opening a port, never substitutes the Discord token', () => {
+    const env = { DISCORD_TOKEN: 'test' };
     assert.throws(() => readConfig({}), /DISCORD_TOKEN/);
     for (const PORT of ['', '0', '-1', '65536', 'abc', '8.5']) {
-        assert.throws(() => readConfig({ DISCORD_TOKEN: 'test', PORT }), /PORT/);
+        assert.throws(() => readConfig({ ...env, PORT }), /PORT/);
     }
-    assert.throws(() => readConfig({ DISCORD_TOKEN: 'test', LIVECHAT_CHANNEL_ID: '#livechat' }), /CHANNEL_ID/);
-    assert.deepEqual(readConfig({ DISCORD_TOKEN: ' test ' }), { token: 'test', port: 8080, channelId: null });
-});
-
-test('contains relay failures and never posts confirmation messages to Discord', async () => {
-    const errors = [];
-    const handler = createMessageHandler({
-        config: {}, broadcast: async () => { throw new Error('offline'); },
-        logger: { error: (...args) => errors.push(args) },
-    });
-    await handler(message({ reply: () => assert.fail('must not send a reply') }));
-    assert.equal(errors.length, 1);
+    assert.throws(() => readConfig({ ...env, LIVECHAT_CHANNEL_ID: '#livechat' }), /CHANNEL_ID/);
+    for (const LIVECHAT_TOKEN of ['test', '  ', 'a b', 'é', 'x'.repeat(257)]) {
+        assert.throws(() => readConfig({ ...env, LIVECHAT_TOKEN }), /LIVECHAT_TOKEN/);
+    }
+    assert.deepEqual(readConfig(env), { discordToken: 'test', port: 8080, channelId: null, token: null });
+    assert.equal(readConfig({ ...env, LIVECHAT_TOKEN: 'private' }).token, 'private');
 });

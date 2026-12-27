@@ -1,14 +1,60 @@
-require('dotenv').config();
-const { Client, Events, GatewayIntentBits } = require('discord.js');
+const { Client, Events, GatewayIntentBits, Partials, Status } = require('discord.js');
 const { createRelayServer } = require('./server');
-const { createMessageHandler, readConfig } = require('./relay');
+const { readConfig, parseMessage } = require('./relay');
+
+function createRelay(client, config) {
+    const relay = createRelayServer({ token: config.token });
+    const updateStatus = () => relay.setOnline(
+        client.ws.shards.every(shard => shard.status === Status.Ready)
+    );
+    client.on(Events.ClientReady, () => relay.setOnline(true));
+    client.on(Events.ShardReady, updateStatus);
+    client.on(Events.ShardResume, updateStatus);
+    client.on(Events.ShardDisconnect, () => relay.setOnline(false));
+    client.on(Events.ShardReconnecting, () => relay.setOnline(false));
+
+    let activeId;
+    client.on(Events.MessageCreate, async message => {
+        try {
+            const result = parseMessage(message, config);
+            if (!result) return;
+            const { command, payload } = result;
+            if (!payload) {
+                await message.reply('Ajoute du texte, un lien, une image ou une vidéo à `!livechat`.');
+                return;
+            }
+            const count = relay.broadcast(payload);
+            if (count) activeId = payload.messageId;
+            if (command) {
+                await message.reply(count ? 'Message transmis à l’overlay.' : 'Aucun overlay connecté.');
+            }
+        } catch (error) {
+            console.error('Échec du relais ou de la réponse Discord', error.code ?? error.name);
+        }
+    });
+
+    function removeActive() {
+        relay.broadcast({ type: 'delete_media', messageId: activeId });
+        activeId = undefined;
+    }
+    client.on(Events.MessageDelete, message => {
+        if (activeId && message.id === activeId) removeActive();
+    });
+    client.on(Events.MessageBulkDelete, messages => {
+        if (activeId && messages.has(activeId)) removeActive();
+    });
+    return relay;
+}
 
 async function main() {
+    require('dotenv').config({ quiet: true });
     const config = readConfig(process.env);
     const client = new Client({
         intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],
+        partials: [Partials.Message],
+        allowedMentions: { parse: [], repliedUser: false },
     });
-    const relay = createRelayServer({ isReady: () => client.isReady() });
+    const relay = createRelay(client, config);
     let stopping = false;
     let shutdownPromise;
     const shutdown = () => {
@@ -32,13 +78,13 @@ async function main() {
     });
     client.on(Events.Error, error => console.error('Erreur Discord :', error.message));
     client.on(Events.ShardError, error => console.error('Erreur de connexion Discord :', error.message));
-    client.on(Events.MessageCreate, createMessageHandler({ config, broadcast: relay.broadcast }));
 
     try {
         await relay.listen(config.port);
         if (stopping) return;
+        if (!config.token) console.warn('Accès WebSocket public. Configurez LIVECHAT_TOKEN pour le restreindre.');
         console.log(`Serveur HTTP et WebSocket en écoute sur le port ${config.port}`);
-        await client.login(config.token);
+        await client.login(config.discordToken);
         if (stopping) await client.destroy();
     } catch (error) {
         await shutdown();
@@ -53,4 +99,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { main };
+module.exports = { main, createRelay };

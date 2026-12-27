@@ -1,41 +1,54 @@
 # Livechat
 
-Relais Discord vers l’overlay via WebSocket. Dans `#livechat`, les liens et les images ou vidéos jointes sont transmis automatiquement. **Le texte seul nécessite le préfixe `!livechat`**, par exemple `!livechat Bonjour !`.
+Ce bot Discord envoie les liens, textes et pièces jointes à [Livechat Overlay](https://github.com/Martin2Constant/livechat-overlay) par WebSocket.
+
+## Utilisation
+
+Dans **#livechat**, colle directement un lien HTTP ou HTTPS. Le bot relaie le premier lien valide et conserve le reste du message comme légende. Il accepte aussi les liens entre chevrons ou au format Markdown.
+
+| Message Discord | Affichage |
+| --- | --- |
+| `https://youtu.be/M7lc1UVf-VE?t=30` | Vidéo à partir de 30 secondes |
+| `Regarde https://example.org/clip.mp4` | Vidéo avec la légende « Regarde » |
+| `!livechat Bonjour les amis` | Texte seul |
+| `!livechat Le replay` avec un PDF puis une vidéo | Première image ou vidéo admissible avec la légende « Le replay » |
+| `Bonjour les amis` ou fichier seul | Aucune diffusion |
+
+Un lien automatique ne déclenche aucune réponse dans Discord. Les messages contenant une balise de spoiler (`||`) sont exclus du relais automatique. Avec `!livechat`, le bot indique si un envoi a été mis en file ou si aucun overlay n’est connecté. La lecture dépend du format et de l’hébergeur. Un lien vers une page web ordinaire peut échouer.
+
+Supprimer le dernier message transmis demande aux overlays compatibles de le masquer. Un nouveau message remplace le précédent. Le bot ne rejoue ni historique ni modifications.
+
+## Choisir le salon et les destinataires
+
+**Par défaut, toute personne connaissant l’adresse WebSocket peut recevoir le flux.** Tous les overlays connectés partagent le même flux, y compris les légendes, pseudos, avatars et liens des fichiers. Pour un groupe privé, configure les deux variables suivantes avant de partager du contenu.
+
+- `LIVECHAT_CHANNEL_ID` limite les commandes et les liens automatiques à un seul salon, même renommé. Copie son identifiant numérique en mode développeur Discord. Sans cet identifiant, les liens automatiques sont actifs dans les salons nommés exactement `livechat` sur tous les serveurs accessibles, hors fils. Les commandes explicites restent disponibles dans les autres salons.
+- `LIVECHAT_TOKEN` restreint les connexions WebSocket. Définis le même secret sur le serveur et dans l’environnement de chaque overlay compatible, puis redémarre-les. Choisis un secret aléatoire distinct de `DISCORD_TOKEN` (1 à 256 caractères ASCII visibles sans espace). Exemple de génération locale avec `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`.
+
+Les messages privés, les messages système, les bots et les webhooks sont ignorés. Le bot filtre les URL avec identifiants, les adresses locales littérales et les domaines `.local` et `.localhost`. Il ne télécharge aucun média et ne vérifie ni DNS ni redirections.
 
 ## Installation
 
-1. Installer Node.js 22.12 ou ultérieur, puis lancer `npm ci`.
-2. Copier `.env.example` vers `.env` et renseigner `DISCORD_TOKEN`.
-3. Dans le portail développeur Discord, activer **Message Content Intent** pour le bot. Le bot doit avoir accès au canal avec la permission **Voir le salon**.
-4. Lancer `npm start`.
+1. Utilise Node.js 22.12 ou ultérieur et lance `npm ci`.
+2. Copie `.env.example` dans `.env` ou configure les variables chez l’hébergeur. Renseigne `DISCORD_TOKEN` uniquement sur le serveur. Le port HTTP et WebSocket est `PORT` (8080 par défaut).
+3. Active **Message Content Intent** pour le bot Discord. Autorise-le à voir le salon et, pour les réponses aux commandes, à lire l’historique et à envoyer des messages.
+4. Lance `npm start`. En production, expose le service en HTTPS et WSS. Le proxy doit transmettre la mise à niveau WebSocket et l’en-tête `Authorization`.
 
-Sur un hébergeur, définir les mêmes variables dans la configuration du service. Utiliser `npm ci` comme commande d’installation et `npm start` comme commande de démarrage.
+Pour mettre à jour un serveur existant, utilise `npm ci` à chaque déploiement. Installe l’overlay compatible avant d’activer l’accès privé. Les anciens clients peuvent continuer à recevoir `play_media` tant que le jeton reste absent.
 
-| Variable | Comportement |
-| --- | --- |
-| `DISCORD_TOKEN` | Obligatoire. Jeton du bot, à ne pas publier. |
-| `PORT` | Port HTTP/WebSocket, `8080` par défaut. |
-| `LIVECHAT_CHANNEL_ID` | Facultatif. Identifiant exact du canal à écouter, prioritaire sur son nom. |
+## Protocole et vérification
 
-Sans identifiant configuré, le bot écoute les canaux nommés exactement `livechat` sur tous les serveurs auxquels il a accès. Pour cibler un seul canal, activer le mode développeur Discord, copier son identifiant et définir `LIVECHAT_CHANNEL_ID`. Le canal pourra alors être renommé sans interrompre le relais.
+Si un secret est configuré, le client envoie `Authorization: Bearer <secret>` à l’ouverture du WebSocket. Une valeur absente ou incorrecte entraîne un refus HTTP 401. N’insère aucun secret dans l’URL. Le point de santé HTTP reste public et renvoie 200 quand Discord est prêt, 503 sinon.
 
-## Messages relayés
+Exemples de trames envoyées au client, dans l’ordre de réception possible.
 
-- Texte seul : affichage du texte et de l’auteur uniquement avec `!livechat`, retiré avant l’affichage. Les conversations sans préfixe sont ignorées.
-- Image ou vidéo jointe : premier média éligible, accompagné du texte.
-- Lien HTTP(S) : premier lien du message, même au milieu du texte, entre chevrons ou dans un lien Markdown. Le texte restant sert de légende.
-- Commande `!livechat` : obligatoire pour le texte seul, facultative pour les médias ; le préfixe est retiré.
+```json
+{"type":"bot_status","online":true}
+{"type":"play_media","messageId":"123","url":null,"text":"Bonjour","author":"Alice","avatar":"https://example.org/a.png"}
+{"type":"play_media","messageId":"124","url":"https://example.org/clip.mp4","contentType":"video/mp4","text":"Regarde","author":"Alice","avatar":"https://example.org/a.png"}
+{"type":"delete_media","messageId":"124"}
+```
 
-Les messages des bots et des webhooks, les messages privés et ceux des autres canaux sont ignorés. Les fils ne sont pas inclus automatiquement via leur canal parent. Aucun accusé d’envoi n’est posté dans Discord. Les modifications de messages et l’historique ne sont pas rejoués. Les messages sans texte ni média éligible (par exemple un sticker seul ou un PDF seul) sont ignorés.
+`bot_status` est envoyé à la connexion et lors des changements d’état de Discord. `messageId` est une chaîne décimale. `contentType` est facultatif. Les clients doivent ignorer les types inconnus. Le relais utilise les trames WebSocket Ping/Pong et déconnecte les clients inactifs ou engorgés.
 
-Le protocole reste `{ type: 'play_media', url, text, author, avatar }`, avec `url: null` pour le texte seul. La lecture d’un lien dépend des formats et services pris en charge par l’overlay ; une page web quelconque n’est pas nécessairement un média lisible. Un seul média est transmis par message. Le relais ne stocke pas les messages : aucun rattrapage n’est effectué si l’overlay était déconnecté.
-
-Le serveur WebSocket conserve son accès sans authentification pour être compatible avec l’overlay existant : toute personne disposant de son adresse peut recevoir le flux. Utiliser un canal destiné à cette diffusion.
-
-## Vérifications
-
-`npm test` exécute les tests de filtrage, parsing, configuration, relais WebSocket local, déconnexion, limites de taille et état HTTP. `npm audit --omit=dev` contrôle les dépendances installées.
-
-Le point HTTP répond `200` lorsque Discord est prêt et `503` pendant une déconnexion. Les connexions WebSocket inactives sont vérifiées par ping/pong ; les connexions mortes ou engorgées sont fermées. Les erreurs de démarrage ferment le serveur et terminent le processus avec un code d’échec.
-
-Pour valider après déploiement : ouvrir l’overlay, poster dans le canal configuré `!livechat Bonjour !`, un lien vidéo et une image jointe sans préfixe, puis vérifier qu’un texte sans préfixe et un message dans un autre canal ne sont pas transmis. Les tests automatisés n’utilisent aucun compte Discord et ne remplacent pas cette vérification.
+Lance `npm test` pour tester le bot sans identifiants avec Discord simulé et de vrais clients WebSocket locaux. Lance `npm audit --omit=dev` pour vérifier les dépendances. Après déploiement, vérifie un lien seul, une commande texte, la suppression du message et l’absence de relais automatique depuis un autre salon.
