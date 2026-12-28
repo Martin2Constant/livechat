@@ -39,6 +39,8 @@ Les messages privés, les messages système, les bots et les webhooks sont ignor
 
 Pour mettre à jour un serveur existant, utilise `npm ci` à chaque déploiement. Installe l’overlay compatible avant d’activer l’accès privé. Les anciens clients peuvent continuer à recevoir `play_media` tant que le jeton reste absent.
 
+Le relais reste ouvert pendant les tentatives de reconnexion à Discord. Si Discord signale une déconnexion définitive, le bot journalise le code, ferme le relais et quitte avec le code de sortie 1. Configure une alerte et limite les redémarrages automatiques chez l’hébergeur pour éviter une boucle en cas de configuration invalide.
+
 ## Protocole et vérification
 
 Si un secret est configuré, le client envoie `Authorization: Bearer <secret>` à l’ouverture du WebSocket. Une valeur absente ou incorrecte entraîne un refus HTTP 401. N’insère aucun secret dans l’URL. Le point de santé HTTP reste public et renvoie 200 quand Discord est prêt, 503 sinon.

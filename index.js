@@ -67,12 +67,18 @@ async function main() {
         }
         return shutdownPromise;
     };
-    const onSignal = () => { shutdown().catch(error => {
+    const stop = () => { shutdown().catch(error => {
         console.error('Erreur pendant l’arrêt :', error.message);
         process.exitCode = 1;
     }); };
-    process.once('SIGINT', onSignal);
-    process.once('SIGTERM', onSignal);
+    process.once('SIGINT', stop);
+    process.once('SIGTERM', stop);
+    client.once(Events.ShardDisconnect, event => {
+        if (stopping) return;
+        console.error('Déconnexion Discord définitive, code', event.code);
+        process.exitCode = 1;
+        stop();
+    });
     client.once(Events.ClientReady, () => {
         console.log(`Bot Discord connecté en tant que ${client.user.tag}`);
     });

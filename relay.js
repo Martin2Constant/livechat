@@ -13,7 +13,9 @@ function readConfig(env) {
         throw new Error('LIVECHAT_CHANNEL_ID doit être un identifiant Discord numérique.');
     }
     const token = env.LIVECHAT_TOKEN || null;
-    if (token && (!/^[\x21-\x7e]{1,256}$/.test(token) || token === discordToken)) {
+    // Client.login de discord.js enlève ce préfixe avant de se connecter.
+    const loginToken = discordToken.replace(/^(Bot|Bearer)\s*/i, '');
+    if (token && (!/^[\x21-\x7e]{1,256}$/.test(token) || token === discordToken || token === loginToken)) {
         throw new Error('LIVECHAT_TOKEN doit être un secret distinct, sans espaces, de 1 à 256 caractères ASCII.');
     }
     return { discordToken, port: Number(rawPort), channelId, token };
@@ -105,12 +107,13 @@ function parseMessage(message, { channelId }) {
     // Ne pas résoudre les noms de salons privés via le cache Discord.
     text = cleanContent(text.replace(/<#\d+>/g, '#salon').replace(/<@&\d+>/g, '@rôle'), message.channel);
     text = text.replace(/<@!?\d+>/g, '@utilisateur');
+    if (text.length > 4000) text = Array.from(text).slice(0, 4000).join('');
     const sender = message.member ?? message.author;
     return {
         command: Boolean(command),
         payload: {
             type: 'play_media', messageId: message.id, ...(media ?? { url: null }),
-            text: text.slice(0, 4000), author: sender.displayName,
+            text, author: sender.displayName,
             avatar: sender.displayAvatarURL({ extension: 'png', size: 128 }),
         },
     };

@@ -116,6 +116,17 @@ test('uses server display name and avatar, resolves people without exposing priv
     assert.equal(payload.text, '@Bob #salon @rôle :wow:');
 });
 
+test('limits expanded captions to 4000 Unicode code points without splitting an emoji', () => {
+    const id = '123456789012345678';
+    const name = 'u'.repeat(32);
+    const channel = { name: 'livechat', guild: { members: { cache: new Map([[id, { displayName: name }]]) } } };
+    const attachments = new Map([['1', { url: media, contentType: 'video/mp4' }]]);
+    const filler = 'x'.repeat(3966);
+    const { payload } = parse(`<@${id}>${filler}😃!`, { channel, attachments });
+    assert.equal(payload.text, `@${name}${filler}😃`);
+    assert.equal(payload.url, media);
+});
+
 test('ignores non-web, credentialed and local links, including alternate IP spellings', () => {
     for (const text of [
         'javascript:alert(1)', 'file:///private', 'https://user:pass@example.com/a', 'http://127.1',
@@ -135,6 +146,12 @@ test('validates configuration before opening a port, never substitutes the Disco
     for (const LIVECHAT_TOKEN of ['test', '  ', 'a b', 'é', 'x'.repeat(257)]) {
         assert.throws(() => readConfig({ ...env, LIVECHAT_TOKEN }), /LIVECHAT_TOKEN/);
     }
+    for (const prefix of ['Bot ', 'Bearer ', 'bOT\t', 'BEARER']) {
+        const DISCORD_TOKEN = prefix + 'test';
+        assert.throws(() => readConfig({ DISCORD_TOKEN, LIVECHAT_TOKEN: 'test' }), /LIVECHAT_TOKEN/);
+        assert.equal(readConfig({ DISCORD_TOKEN, LIVECHAT_TOKEN: 'private' }).token, 'private');
+    }
+    assert.throws(() => readConfig({ DISCORD_TOKEN: 'Bottest', LIVECHAT_TOKEN: 'Bottest' }), /LIVECHAT_TOKEN/);
     assert.deepEqual(readConfig(env), { discordToken: 'test', port: 8080, channelId: null, token: null });
     assert.equal(readConfig({ ...env, LIVECHAT_TOKEN: 'private' }).token, 'private');
 });
