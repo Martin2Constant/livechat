@@ -57,6 +57,21 @@ test('selects a media attachment after an unsupported file and retains the capti
     assert.equal(toPayload(message({ attachments, content: '' }), {}).url, result.url);
 });
 
+test('relays audio attachments with their type, without requiring the command', () => {
+    for (const [file, contentType] of [
+        [{ url: 'https://example.com/a.mp3', name: 'a.mp3', contentType: 'audio/mpeg' }, 'audio/mpeg'],
+        [{ url: 'https://example.com/voice-message.ogg', name: 'voice-message.ogg', contentType: 'audio/ogg' }, 'audio/ogg'],
+        [{ url: 'https://example.com/a.MP3', name: 'a.MP3', contentType: 'application/octet-stream' }, undefined],
+        [{ url: 'https://example.com/a.wav', name: 'a.wav' }, undefined],
+    ]) {
+        const result = toPayload(message({ content: '', attachments: new Map([['1', file]]) }), {});
+        assert.equal(result?.url, file.url);
+        assert.equal(result.contentType, contentType);
+    }
+    const link = toPayload(message({ content: 'https://example.com/a.mp3' }), {});
+    assert.equal('contentType' in link, false);
+});
+
 test('supports attachment filename fallback and falls back to links after unsupported files', () => {
     const attachments = new Map([['1', { url: 'https://example.com/image', name: 'photo.PNG' }]]);
     assert.equal(toPayload(message({ attachments }), {}).url, 'https://example.com/image');
