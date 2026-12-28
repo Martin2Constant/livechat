@@ -50,12 +50,15 @@ function toPayload(message, config) {
     const hasCommand = /^!livechat(?:\s+|$)/.test(content);
     let text = content.replace(/^!livechat(?:\s+|$)/, '').trim();
     let url = null;
+    let contentType;
     for (const attachment of message.attachments?.values() || []) {
-        const media = /^(image|video)\//i.test(attachment.contentType || '')
+        const media = /^(image|video|audio)\//i.test(attachment.contentType || '')
             || ((!attachment.contentType || attachment.contentType === 'application/octet-stream')
-                && /\.(png|jpe?g|gif|webp|avif|bmp|mp4|webm|mov|ogg)$/i.test(attachment.name || ''));
+                && /\.(png|jpe?g|gif|webp|avif|bmp|mp4|webm|mov|ogg|mp3|wav|m4a|aac|flac|opus|oga)$/i.test(attachment.name || ''));
         if (media && safeUrl(attachment.url)) {
             url = safeUrl(attachment.url);
+            // Sans ce type, l’overlay prendrait un message vocal .ogg pour une vidéo.
+            if (/^(image|video|audio)\//i.test(attachment.contentType || '')) contentType = attachment.contentType;
             break;
         }
     }
@@ -69,7 +72,7 @@ function toPayload(message, config) {
     // Media is automatic; plain text requires an explicit command.
     if (!url && (!hasCommand || !text)) return null;
     return {
-        type: 'play_media', url, text,
+        type: 'play_media', url, ...(contentType && { contentType }), text,
         author: message.member?.displayName || message.author.globalName || message.author.username,
         avatar: message.author.displayAvatarURL({ extension: 'png', size: 128 }),
     };

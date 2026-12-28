@@ -1,6 +1,6 @@
 # Livechat
 
-Relais Discord vers l’overlay via WebSocket. Dans `#livechat`, les liens et les images ou vidéos jointes sont transmis automatiquement. **Le texte seul nécessite le préfixe `!livechat`**, par exemple `!livechat Bonjour !`.
+Relais Discord vers l’overlay via WebSocket. Dans `#livechat`, les liens et les images, vidéos ou sons joints sont transmis automatiquement. **Le texte seul nécessite le préfixe `!livechat`**, par exemple `!livechat Bonjour !`.
 
 ## Installation
 
@@ -22,13 +22,13 @@ Sans identifiant configuré, le bot écoute les canaux nommés exactement `livec
 ## Messages relayés
 
 - Texte seul : affichage du texte et de l’auteur uniquement avec `!livechat`, retiré avant l’affichage. Les conversations sans préfixe sont ignorées.
-- Image ou vidéo jointe : premier média éligible, accompagné du texte.
+- Image, vidéo ou son joint, y compris un message vocal : premier média éligible, accompagné du texte. L’overlay 3.0.0 joue les sons sans rien afficher.
 - Lien HTTP(S) : premier lien du message, même au milieu du texte, entre chevrons ou dans un lien Markdown. Le texte restant sert de légende.
 - Commande `!livechat` : obligatoire pour le texte seul, facultative pour les médias ; le préfixe est retiré.
 
 Les messages des bots et des webhooks, les messages privés et ceux des autres canaux sont ignorés. Les fils ne sont pas inclus automatiquement via leur canal parent. Aucun accusé d’envoi n’est posté dans Discord. Les modifications de messages et l’historique ne sont pas rejoués. Les messages sans texte ni média éligible (par exemple un sticker seul ou un PDF seul) sont ignorés.
 
-Le protocole reste `{ type: 'play_media', url, text, author, avatar }`, avec `url: null` pour le texte seul. La lecture d’un lien dépend des formats et services pris en charge par l’overlay ; une page web quelconque n’est pas nécessairement un média lisible. Un seul média est transmis par message. Le relais ne stocke pas les messages : aucun rattrapage n’est effectué si l’overlay était déconnecté.
+Le protocole reste `{ type: 'play_media', url, text, author, avatar }`, avec `url: null` pour le texte seul. Une pièce jointe ajoute son `contentType` lorsque Discord le fournit. La lecture d’un lien dépend des formats et services pris en charge par l’overlay ; une page web quelconque n’est pas nécessairement un média lisible. Un seul média est transmis par message. Le relais ne stocke pas les messages : aucun rattrapage n’est effectué si l’overlay était déconnecté.
 
 Le serveur WebSocket conserve son accès sans authentification pour être compatible avec l’overlay existant : toute personne disposant de son adresse peut recevoir le flux. Utiliser un canal destiné à cette diffusion.
 
