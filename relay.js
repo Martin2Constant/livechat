@@ -74,9 +74,9 @@ function firstMedia(attachments, automatic) {
         const type = file.contentType?.split(';')[0].trim().toLowerCase();
         const url = safeUrl(file.url);
         if (!url) continue;
-        if (/^(image|video)\/[\w.+-]+$/.test(type)) return { url, contentType: type };
+        if (/^(image|video|audio)\/[\w.+-]+$/.test(type)) return { url, contentType: type };
         if ((!type || type === 'application/octet-stream') &&
-            /\.(a?png|jpe?g|gif|webp|avif|bmp|mp4|webm|mov|ogg|m4v)$/i.test(file.name)) {
+            /\.(a?png|jpe?g|gif|webp|avif|bmp|mp4|webm|mov|ogg|m4v|mp3|wav|m4a|aac|flac|opus|oga)$/i.test(file.name)) {
             return { url };
         }
     }

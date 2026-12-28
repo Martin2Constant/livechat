@@ -4,9 +4,9 @@ Ce bot Discord envoie les liens, textes et pièces jointes à [Livechat Overlay]
 
 ## Utilisation
 
-Dans **#livechat**, envoie directement une image, un GIF, une vidéo ou un lien HTTP(S), avec ou sans légende. La commande `!livechat` est nécessaire uniquement pour le texte seul.
+Dans **#livechat**, envoie directement une image, un GIF, une vidéo, un son, un message vocal ou un lien HTTP(S), avec ou sans légende. La commande `!livechat` est nécessaire uniquement pour le texte seul.
 
-Le bot affiche la première image ou vidéo admissible et conserve tout le texte en légende, y compris les liens. Sans fichier compatible, il utilise le premier lien valide et garde le reste du texte en légende. Il accepte aussi les liens entre chevrons ou au format Markdown.
+Le bot relaie le premier média admissible et conserve tout le texte en légende, y compris les liens. Sans fichier compatible, il utilise le premier lien valide et garde le reste du texte en légende. Il accepte aussi les liens entre chevrons ou au format Markdown.
 
 | Message Discord | Affichage |
 | --- | --- |
@@ -15,6 +15,7 @@ Le bot affiche la première image ou vidéo admissible et conserve tout le texte
 | `!livechat Bonjour les amis` | Texte seul |
 | `Le replay` avec un PDF puis une vidéo | Vidéo avec la légende « Le replay » |
 | Image, GIF ou vidéo sans texte | Premier média admissible, sans commande |
+| Fichier audio ou message vocal | Lecture sans affichage sur les versions compatibles de Livechat Overlay 3.0.0 |
 | `Bonjour les amis` ou PDF seul | Aucune diffusion |
 
 Le relais automatique reste silencieux dans Discord. Il ignore les fichiers marqués comme spoilers et les messages contenant une balise de spoiler (`||`). Avec `!livechat`, le bot indique si un envoi a été mis en file ou si aucun overlay n’est connecté. La lecture dépend du format et de l’hébergeur. Un lien vers une page web ordinaire peut échouer.
@@ -23,7 +24,7 @@ Supprimer le dernier message transmis demande aux overlays compatibles de le mas
 
 ## Choisir le salon et les destinataires
 
-**Par défaut, toute personne connaissant l’adresse WebSocket peut recevoir le flux.** Tous les overlays connectés partagent le même flux, y compris les légendes, pseudos, avatars et liens des fichiers. Pour un groupe privé, configure les deux variables suivantes avant de partager du contenu.
+**Par défaut, toute personne connaissant l’adresse WebSocket peut recevoir le flux.** Tous les overlays connectés partagent le même flux, y compris les légendes, pseudos, avatars et liens des fichiers et des messages vocaux. Pour un groupe privé, configure les deux variables suivantes avant de partager du contenu.
 
 - `LIVECHAT_CHANNEL_ID` limite les commandes et les envois automatiques à un seul salon, même renommé. Copie son identifiant numérique en mode développeur Discord. Sans cet identifiant, le relais automatique est actif dans les salons nommés exactement `livechat` sur tous les serveurs accessibles, hors fils. Les commandes explicites restent disponibles dans les autres salons.
 - `LIVECHAT_TOKEN` restreint les connexions WebSocket. Définis le même secret sur le serveur et dans l’environnement de chaque overlay compatible, puis redémarre-les. Choisis un secret aléatoire distinct de `DISCORD_TOKEN` (1 à 256 caractères ASCII visibles sans espace). Exemple de génération locale avec `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`.
@@ -54,6 +55,6 @@ Exemples de trames envoyées au client, dans l’ordre de réception possible.
 {"type":"delete_media","messageId":"124"}
 ```
 
-`bot_status` est envoyé à la connexion et lors des changements d’état de Discord. `messageId` est une chaîne décimale. `contentType` est facultatif. Les clients doivent ignorer les types inconnus. Le relais utilise les trames WebSocket Ping/Pong et déconnecte les clients inactifs ou engorgés.
+`bot_status` est envoyé à la connexion et lors des changements d’état de Discord. `messageId` est une chaîne décimale. Le bot ajoute `contentType` lorsque Discord fournit un type de média reconnu pour la pièce jointe. Par exemple, `audio/ogg` distingue un message vocal d’une vidéo Ogg. Les clients doivent ignorer les types inconnus. Le relais utilise les trames WebSocket Ping/Pong et déconnecte les clients inactifs ou engorgés.
 
 Lance `npm test` pour tester le bot sans identifiants avec Discord simulé et de vrais clients WebSocket locaux. Lance `npm audit --omit=dev` pour vérifier les dépendances. Après déploiement, vérifie un lien seul, une image avec légende, une commande texte, la suppression du message et l’absence de relais automatique depuis un autre salon.

@@ -20,7 +20,7 @@ function createRelay(client, config) {
             if (!result) return;
             const { command, payload } = result;
             if (!payload) {
-                await message.reply('Ajoute du texte, un lien, une image ou une vidéo à `!livechat`.');
+                await message.reply('Ajoute du texte, un lien, une image, une vidéo ou un son à `!livechat`.');
                 return;
             }
             const count = relay.broadcast(payload);

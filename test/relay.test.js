@@ -106,6 +106,40 @@ test('keeps the first compatible attachment and its full caption with or without
     assert.equal(parse('!livechat', { attachments }).payload.url, attachments.get('3').url);
 });
 
+test('relays audio attachments and voice messages with their media type, without requiring the command', () => {
+    for (const [name, contentType, expected] of [
+        ['a.mp3', 'audio/mpeg', 'audio/mpeg'],
+        ['voice-message.ogg', 'audio/ogg', 'audio/ogg'],
+        ['voice-message.ogg', 'Audio/Ogg; codecs=opus', 'audio/ogg'],
+        ['a.MP3', 'application/octet-stream', undefined],
+        ...['wav', 'm4a', 'aac', 'flac', 'opus', 'oga'].map(ext => ['a.' + ext]),
+    ]) {
+        const url = 'https://example.com/' + name;
+        const attachments = new Map([['1', { url, name, contentType }]]);
+        const { command, payload } = parse('', { attachments });
+        assert.equal(command, false);
+        assert.equal(payload.url, url);
+        assert.equal(payload.contentType, expected);
+    }
+    assert.equal('contentType' in parse('https://example.com/a.mp3').payload, false);
+});
+
+test('voice messages follow the same channel, spoiler and caption rules as other media', () => {
+    const voice = { url: 'https://example.com/voice-message.ogg', contentType: 'audio/ogg' };
+    const attachments = new Map([['1', voice]]);
+    assert.equal(parse('Écoute', { attachments }).payload.text, 'Écoute');
+    assert.equal(parse('', { attachments, channel: { name: 'general' } }), null);
+    assert.equal(parse('!livechat', { attachments }, { channelId: '3' }), null);
+    assert.equal(parse('||secret||', { attachments }), null);
+    attachments.set('1', { ...voice, spoiler: true });
+    assert.equal(parse('', { attachments }), null);
+    attachments.set('1', { ...voice, name: 'SPOILER_voice-message.ogg' });
+    assert.equal(parse('', { attachments }), null);
+    attachments.set('2', { url: media, contentType: 'video/mp4' });
+    assert.equal(parse('Écoute', { attachments }).payload.url, media);
+    assert.equal(parse('!livechat Écoute', { attachments }).payload.url, voice.url);
+});
+
 test('uses server display name and avatar, resolves people without exposing private channel names', () => {
     const id = '123456789012345678';
     const channel = { guild: { members: { cache: new Map([[id, { displayName: 'Bob' }]]) } } };
